@@ -66,12 +66,12 @@
       ]
     },
     "B": {
-      "fires": 56,
+      "fires": 57,
       "one_number_enough": true,
       "area_ratio_median_by_band": {
-        "0": 0.965,
+        "0": 0.968,
         "9": 1.016,
-        "15": 0.871,
+        "15": 0.901,
         "27": 0.824
       },
       "beats_no_spread": false,
@@ -191,14 +191,14 @@
         {
           "from_h": 0,
           "to_h": 3,
-          "fires": 33,
+          "fires": 34,
           "comparable": true,
           "jaccard_medians": [
-            0.5828091278838874,
-            0.5927146045185059
+            0.5973583488432403,
+            0.5994570551785732
           ],
-          "better_share": 0.2727272727272727,
-          "growth_better_share": 0.8787878787878788
+          "better_share": 0.2647058823529412,
+          "growth_better_share": 0.8823529411764706
         },
         {
           "from_h": 9,
@@ -215,14 +215,14 @@
         {
           "from_h": 15,
           "to_h": 27,
-          "fires": 33,
+          "fires": 34,
           "comparable": true,
           "jaccard_medians": [
-            0.2413442738379902,
-            0.24169164117920833
+            0.2425949495545024,
+            0.24604648769178192
           ],
-          "better_share": 0.5151515151515151,
-          "growth_better_share": 0.9393939393939394
+          "better_share": 0.5,
+          "growth_better_share": 0.9411764705882353
         },
         {
           "from_h": 27,
@@ -241,14 +241,14 @@
         {
           "from_h": 0,
           "to_h": 3,
-          "fires": 33,
+          "fires": 34,
           "comparable": true,
           "jaccard_medians": [
-            0.5828091278838874,
-            0.5115013404030009
+            0.5973583488432403,
+            0.5119028103744732
           ],
-          "better_share": 0.8181818181818182,
-          "growth_better_share": 0.2727272727272727
+          "better_share": 0.8235294117647058,
+          "growth_better_share": 0.29411764705882354
         },
         {
           "from_h": 9,
@@ -265,14 +265,14 @@
         {
           "from_h": 15,
           "to_h": 27,
-          "fires": 33,
+          "fires": 34,
           "comparable": true,
           "jaccard_medians": [
-            0.2413442738379902,
-            0.129967371103619
+            0.2425949495545024,
+            0.13081997342649315
           ],
-          "better_share": 0.7878787878787878,
-          "growth_better_share": 0.5151515151515151
+          "better_share": 0.7941176470588235,
+          "growth_better_share": 0.5294117647058824
         },
         {
           "from_h": 27,
@@ -290,6 +290,10 @@
     }
   },
   "fires": [
+    {
+      "effis_id": "55794",
+      "skipped": "excluded: La Galite island, no ERA5-Land land cell (climate regime and wind would be borrowed from the mainland, D-074)"
+    },
     {
       "effis_id": "9908",
       "skipped": "no CGLS map before 2012"
@@ -3691,110 +3695,6 @@
       "failed": []
     },
     {
-      "effis_id": "51464",
-      "fuel_class_shares_of_burnable": {
-        "broadleaf_forest": 0.2256762990686744,
-        "conifer_forest": 0.021526242492819217,
-        "grass_steppe": 0.0003868918095569675,
-        "mixed_forest": 0.0046296457481068845,
-        "orchard": 0.05150926973626947,
-        "scrub": 0.02824223169988685,
-        "stubble": 0.6676468796239882,
-        "wetland": 0.00038253982069805904
-      },
-      "sparse_share_of_burnable": 0.0003851510140134041,
-      "first_pass_utc": "2021-07-25 01:28:00+00:00",
-      "domain_cells": [
-        1498,
-        1544
-      ],
-      "cgls_year": 2019,
-      "regime": "A",
-      "rain_mm_range": [
-        669.0169677734375,
-        893.48681640625
-      ],
-      "fuel_model_shares_of_burnable": {
-        "map": {
-          "GR2": 0.7191561493602576,
-          "GR4": 0.0003868918095569675,
-          "GR7": 0.00038253982069805904,
-          "SH5": 0.02824223169988685,
-          "SH7": 0.13840064409435113,
-          "TU1": 0.11293411088867612,
-          "TU5": 0.0004974323265732439
-        }
-      },
-      "unburnable_share": 0.006533754851027623,
-      "landcover_year": 2020,
-      "outline_unburnable_share": 0.0,
-      "burnable_with_srtm_terrain": 0.0004843763599965184,
-      "weather_cell_lonlat": [
-        9.2,
-        37.0
-      ],
-      "ffmc_start": 97.56225049709728,
-      "dead_moisture_min": 0.023433092280601146,
-      "dead_moisture_max": 0.16291793017196984,
-      "wind_10m_mean_ms": 2.2810301085008,
-      "failed": [
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 1.0,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.7,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.5,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.35,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.25,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.18,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.12,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.08,
-          "error": "ForeFire lost the front at t = 1920 s"
-        },
-        {
-          "fuel": "map",
-          "live_moisture": "L2",
-          "rate_factor": 0.05,
-          "error": "ForeFire lost the front at t = 1920 s"
-        }
-      ]
-    },
-    {
       "effis_id": "51683",
       "fuel_class_shares_of_burnable": {
         "broadleaf_forest": 0.0011683099484460055,
@@ -4570,10 +4470,6 @@
       "dead_moisture_max": 0.17148798369478033,
       "wind_10m_mean_ms": 2.0474346127433773,
       "failed": []
-    },
-    {
-      "effis_id": "55794",
-      "skipped": "no ERA5-Land climate at the domain centre (481650.0, 4142250.0)"
     },
     {
       "effis_id": "203974",
@@ -5691,6 +5587,56 @@
       "dead_moisture_min": 0.03781364032781247,
       "dead_moisture_max": 0.11515178251506532,
       "wind_10m_mean_ms": 2.7597848031810965,
+      "failed": []
+    },
+    {
+      "effis_id": "51464",
+      "fuel_class_shares_of_burnable": {
+        "broadleaf_forest": 0.2256762990686744,
+        "conifer_forest": 0.021526242492819217,
+        "grass_steppe": 0.0003868918095569675,
+        "mixed_forest": 0.0046296457481068845,
+        "orchard": 0.05150926973626947,
+        "scrub": 0.02824223169988685,
+        "stubble": 0.6676468796239882,
+        "wetland": 0.00038253982069805904
+      },
+      "sparse_share_of_burnable": 0.0003851510140134041,
+      "first_pass_utc": "2021-07-25 11:59:00+00:00",
+      "start_pass": 1,
+      "domain_cells": [
+        1498,
+        1544
+      ],
+      "cgls_year": 2019,
+      "regime": "A",
+      "rain_mm_range": [
+        669.0169677734375,
+        893.48681640625
+      ],
+      "fuel_model_shares_of_burnable": {
+        "map": {
+          "GR2": 0.7191561493602576,
+          "GR4": 0.0003868918095569675,
+          "GR7": 0.00038253982069805904,
+          "SH5": 0.02824223169988685,
+          "SH7": 0.13840064409435113,
+          "TU1": 0.11293411088867612,
+          "TU5": 0.0004974323265732439
+        }
+      },
+      "unburnable_share": 0.006533754851027623,
+      "landcover_year": 2020,
+      "outline_unburnable_share": 0.0,
+      "burnable_with_srtm_terrain": 0.0004843763599965184,
+      "weather_cell_lonlat": [
+        9.2,
+        37.0
+      ],
+      "ffmc_start": 97.79591955416055,
+      "dead_moisture_min": 0.02343309029399032,
+      "dead_moisture_max": 0.16291520877185836,
+      "wind_10m_mean_ms": 2.2568577403590755,
       "failed": []
     }
   ]

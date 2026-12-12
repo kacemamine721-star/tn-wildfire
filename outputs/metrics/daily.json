@@ -1141,5 +1141,132 @@
       "observed": 38,
       "expected": 78.7525698287678
     }
-  ]
+  ],
+  "calibration": {
+    "method": "Platt scaling on earlier forward test years (D-079)",
+    "calibrated_years": [
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+    ],
+    "rule": "Platt replaces raw if the 95 % interval of (Platt - raw) log loss is below 0",
+    "verdict": {
+      "xgb": {
+        "log_loss_platt_minus_raw": -1.5843559179871757e-06,
+        "lo": -3.6447397544419606e-06,
+        "hi": 5.4309972433000925e-08,
+        "platt_replaces_raw": false
+      },
+      "additive": {
+        "log_loss_platt_minus_raw": -4.794685502908443e-07,
+        "lo": -3.9348410077130436e-06,
+        "hi": 2.7130925884426845e-06,
+        "platt_replaces_raw": false
+      }
+    },
+    "coefficients": [
+      {
+        "test_year": 2019,
+        "scorer": "additive",
+        "fitted_on": "2016-2018",
+        "intercept": -0.011507986496704703,
+        "slope": 1.0434542083510683
+      },
+      {
+        "test_year": 2020,
+        "scorer": "additive",
+        "fitted_on": "2016-2019",
+        "intercept": -0.20193828468719843,
+        "slope": 1.0221524243287536
+      },
+      {
+        "test_year": 2021,
+        "scorer": "additive",
+        "fitted_on": "2016-2020",
+        "intercept": -0.3168464427273001,
+        "slope": 0.9950244764568695
+      },
+      {
+        "test_year": 2022,
+        "scorer": "additive",
+        "fitted_on": "2016-2021",
+        "intercept": -0.1790209589543732,
+        "slope": 1.0080982269793617
+      },
+      {
+        "test_year": 2023,
+        "scorer": "additive",
+        "fitted_on": "2016-2022",
+        "intercept": -0.5672203777026184,
+        "slope": 0.9626706529870708
+      },
+      {
+        "test_year": 2024,
+        "scorer": "additive",
+        "fitted_on": "2016-2023",
+        "intercept": -0.6003218197904658,
+        "slope": 0.9625421964125236
+      },
+      {
+        "test_year": 2025,
+        "scorer": "additive",
+        "fitted_on": "2016-2024",
+        "intercept": -0.6565757562882091,
+        "slope": 0.9624073333248488
+      },
+      {
+        "test_year": 2019,
+        "scorer": "xgb",
+        "fitted_on": "2016-2018",
+        "intercept": -1.7641274078567903,
+        "slope": 0.8127580980469379
+      },
+      {
+        "test_year": 2020,
+        "scorer": "xgb",
+        "fitted_on": "2016-2019",
+        "intercept": -1.8290212089391815,
+        "slope": 0.8139177369978581
+      },
+      {
+        "test_year": 2021,
+        "scorer": "xgb",
+        "fitted_on": "2016-2020",
+        "intercept": -1.6365843499125443,
+        "slope": 0.8255250487514058
+      },
+      {
+        "test_year": 2022,
+        "scorer": "xgb",
+        "fitted_on": "2016-2021",
+        "intercept": -1.6612343515343682,
+        "slope": 0.8199138040257354
+      },
+      {
+        "test_year": 2023,
+        "scorer": "xgb",
+        "fitted_on": "2016-2022",
+        "intercept": -1.4988214296535265,
+        "slope": 0.837108782724803
+      },
+      {
+        "test_year": 2024,
+        "scorer": "xgb",
+        "fitted_on": "2016-2023",
+        "intercept": -1.503388878439587,
+        "slope": 0.8434539474541998
+      },
+      {
+        "test_year": 2025,
+        "scorer": "xgb",
+        "fitted_on": "2016-2024",
+        "intercept": -1.501531858917346,
+        "slope": 0.8509163671972508
+      }
+    ]
+  }
 }
