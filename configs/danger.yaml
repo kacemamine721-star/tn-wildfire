@@ -12,6 +12,10 @@ daily:
   block: 4                       # 4 x 4 cells of the 250 m grid = 1 km
   night_shift_h: 6               # a fire first seen at 00-02 UTC started under the weather of the day before
   years: [2012, 2025]            # 2026 stays the untouched external year
+  external_year: 2026            # scored once by `daily-external`, after everything else is fixed (D-079)
+  calibration:                   # Platt scaling fitted on earlier forward test years only (D-079)
+    scorers: [xgb, additive]
+    min_years: 3                 # earlier test years needed before a year is calibrated
   first_test_year: 2016
   nonfire_fraction: 0.02         # uniform sample of block-days without fire, weighted 1 / fraction in the scores
   density_bandwidth_m: 5000      # same as the monthly forward chaining

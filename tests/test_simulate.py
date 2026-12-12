@@ -284,3 +284,23 @@ def test_scar_scores_against_hand_computed_values():
     assert s.loc["map", "better_than_no_spread_share"] == 1.0 and s.loc["map", "at_edge_share"] == 1.0
     assert np.isnan(s.loc["no_spread", "better_than_no_spread_share"])
     assert s.loc["calibrated", "area_ratio_median"] == 0.9 and np.isnan(s.loc["calibrated", "jaccard_median"])
+
+
+def test_a_sliver_start_moves_to_the_first_pass_with_enough_front_nodes():
+    import shapely
+    sliver = shapely.box(0, 0, 25, 20)  # one pixel clipped to the outline: fewer than 20 nodes
+    square = shapely.box(0, 0, 200, 200)  # 800 m of perimeter: 40 nodes
+    empty = shapely.Polygon()
+    assert sim.first_start([sliver, square, square], 20.0, 20) == 1
+    assert sim.first_start([empty, sliver, square], 20.0, 20) == 2
+    assert sim.first_start([square], 20.0, 20) == 0  # a fire that ran before is not changed
+    with pytest.raises(ValueError):
+        sim.first_start([sliver, empty], 20.0, 20)
+
+
+def test_excluded_fires_are_dropped_with_their_reason():
+    fires = pd.DataFrame({"effis_id": [55794, 100, 200]})
+    kept, info = sim.drop_excluded(fires, {"55794": "island, no land cell"})
+    assert kept["effis_id"].tolist() == [100, 200]
+    assert info == [{"effis_id": "55794", "skipped": "excluded: island, no land cell"}]
+    assert len(sim.drop_excluded(fires, None)[0]) == 3

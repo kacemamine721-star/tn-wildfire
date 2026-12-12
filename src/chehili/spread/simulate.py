@@ -251,6 +251,23 @@ def scar_summary(t: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+def drop_excluded(fires: pd.DataFrame, excluded: dict | None) -> tuple[pd.DataFrame, list[dict]]:
+    """`fires` without those of `excluded` (EFFIS id -> reason, D-077), and their info rows ({effis_id, skipped})."""
+    excluded = {str(k): v for k, v in (excluded or {}).items()}
+    out = fires["effis_id"].astype(str).isin(excluded)
+    return fires[~out], [{"effis_id": i, "skipped": f"excluded: {excluded[i]}"}
+                         for i in fires.loc[out, "effis_id"].astype(str)]
+
+
+def first_start(seen: list, spacing: float, min_nodes: int) -> int:
+    """Index of the first pass whose area seen gives at least `min_nodes` front nodes every `spacing` m (D-077): a start
+    clipped to a sliver of the outline is not carried by ForeFire. Raises if no pass does."""
+    for k, s in enumerate(seen):
+        if not s.is_empty and len(front_nodes(s, spacing)) >= min_nodes:
+            return k
+    raise ValueError(f"no pass gives {min_nodes} front nodes")
+
+
 def refuse_test_fires(fires: pd.DataFrame, allowed: bool = False) -> None:
     """Raise if `fires` holds a fire of the test years, kept for the gate (PLAN 4.5, D-067), unless `allowed`."""
     test = sorted(fires.loc[fires["role"] == "test", "effis_id"].astype(str))

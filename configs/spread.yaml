@@ -55,6 +55,9 @@ progression:
 # ForeFire reference runs (PLAN 4.5, D-051, D-052): one fuel everywhere, fixed before the runs, nothing tuned.
 forefire:
   fires: A                         # EFFIS ids, or "A" = every tier A calibration fire (2026 test fires never here)
+  excluded:                        # never run (D-077): fire -> reason; they stay in the data set
+    "55794": La Galite island, no ERA5-Land land cell (climate regime and wind would be borrowed from the mainland, D-074)
+  min_start_nodes: 20              # a run starts at the first pass whose area seen gives this many front nodes (D-077)
   model: RothermelAndrews2018      # ForeFire 2.6: slope acts upslope only (the "Farsite" model squares it)
   fuels:                           # D-063: runs per fuel and their live moisture scenarios; the first is the main run
     map: [L2, L1, L3]              # fuel model per pixel (fuel_models below, GLC_FCS30D and CGLS of the year before)

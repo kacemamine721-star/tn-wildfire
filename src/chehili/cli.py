@@ -826,7 +826,10 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
                                   "relax", "minSpeed", "wind_cell_m")}
     if parts is not None:
         parts.mkdir(parents=True, exist_ok=True)
-    rows, arrivals, shapes, info = [], [], [], []
+    rows, arrivals, shapes = [], [], []
+    fires, info = sim.drop_excluded(fires, cfg.get("excluded"))  # never run, written in the info (D-077)
+    for x in info:
+        log.warning("fire %s: %s", x["effis_id"], x["skipped"])
 
     def finish(p: dict) -> None:
         """Read the runs of one fire, score them and keep (and save) the result."""
@@ -895,6 +898,15 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
             d = dets[dets["effis_id"].astype(str) == fid]
             seen = sim.seen_by_pass(d, fire.geometry)
             passes = d.groupby("overpass").agg(time=("acq_datetime", "min"), satellite=("satellite", "first"))
+            k0 = sim.first_start(seen, cfg["perimeterResolution"], cfg["min_start_nodes"])
+            if k0:  # the first passes give a sliver ForeFire cannot carry: start later (D-077)
+                log.warning("fire %s: starts at pass %d (the area seen before gives fewer than %d front nodes)",
+                            fid, k0, cfg["min_start_nodes"])
+                seen, passes = seen[k0:], passes.iloc[k0:]
+            if len(seen) < 2:
+                log.warning("fire %s: no pass after the start: skipped", fid)
+                info.append({"effis_id": fid, "skipped": "no pass after the start"})
+                continue
             t0, res = passes["time"].iloc[0], cfg["resolution_m"]
             first_cgls, last_cgls = fm_cfg["cgls_years"]
             cgls_year = min(t0.year - 1, last_cgls) if t0.year - 1 >= first_cgls else None
@@ -1012,7 +1024,7 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
             sparse = float(np.isin(lc, [150, 152, 153]).sum() / max(burnable.sum(), 1))  # part of grass_steppe
             f_info = {"effis_id": fid, "fuel_class_shares_of_burnable": dict(zip(classes, n / n.sum(), strict=True)),
                       "sparse_share_of_burnable": sparse,
-                      "first_pass_utc": str(t0), "domain_cells": [nx, ny],
+                      "first_pass_utc": str(t0), "start_pass": k0, "domain_cells": [nx, ny],
                       "cgls_year": cgls_year, "regime": regime,
                       "rain_mm_range": [float(np.nanmin(fin["map_mm"])), float(np.nanmax(fin["map_mm"]))],
                       "fuel_model_shares_of_burnable": shares,
@@ -2257,6 +2269,53 @@ def weather(workers: int = 6) -> None:
     wx.download(_grid().lonlat_bbox(0), load_config("danger")["weather"], _data("weather"), workers)
 
 
+def _daily_run(bench: bool, external: int | None = None):
+    """Samples and forward run of the daily danger (shared by `daily-danger`, `daily-benchmark`, `daily-external`)."""
+    import pandas as pd
+
+    from chehili.danger import daily as dd
+    from chehili.danger import weather as wx
+
+    cfg, grid = load_config("danger")["daily"], _grid()
+    season = load_config("datasets")["labels"]["season_months"]
+    last = external if external is not None else cfg["years"][1]
+    mask, _, _ = _fire_and_hotspots()
+    ev = pd.read_parquet(_interim("events.parquet"))
+    ev = ev[(ev["cell_id"] >= 0) & ev["year"].between(cfg["years"][0], last)]
+    r, c = grid.rowcol_from_id(ev["cell_id"].to_numpy())
+    ev = ev[mask[r, c]]  # every forest fire start, not one per cell-month
+    st, names = _static()
+    layers = {**{n: st[i] for i, n in enumerate(names)}, **_extra()}
+    layers = {n: layers[n] for n in dd.STATIC}
+    blocks = dd.make_blocks(grid, mask, layers, cfg["block"])
+    data = dd.Daily(grid, blocks, wx.load(_data("weather")), _data("cube"), range(cfg["years"][0], last + 1), season)
+    after = dd.danger_day(ev["start"], cfg["night_shift_h"]) > data.days[-1]
+    if after.any():  # the fire list runs past the weather record (2026: to 2 November); outside the season anyway
+        log.info("%d fire starts after the last weather day %s left out (outside the season)", int(after.sum()),
+                 data.days[-1].date())
+        if dd.danger_day(ev.loc[after, "start"], cfg["night_shift_h"]).dt.month.isin(season).any():
+            raise ValueError("fire starts in the season after the end of the weather record")
+        ev = ev[~after.to_numpy()]
+    fires = dd.fire_block_days(ev, blocks, grid, data.days, cfg)
+    return cfg, blocks, data, dd.run(data, fires, season, cfg, bench, external)
+
+
+def _calibration_summary(cal_rows, scorers: list[str], cfg: dict):
+    """Per calibrated scorer: summary over years of raw against Platt, and the D-079 rule on the log loss."""
+    import pandas as pd
+
+    from chehili.models.forward import summarise
+
+    parts, verdict = [], {}
+    for s in scorers:
+        sm = summarise(cal_rows[cal_rows["scorer"].isin([s, f"{s}_platt"])], cfg["bootstrap"], cfg["seed"], [s])
+        parts.append(sm)
+        r = sm[(sm["metric"] == "log_loss") & (sm["scorer"] == f"{s}_platt")].iloc[0]
+        verdict[s] = {"log_loss_platt_minus_raw": r[f"vs_{s}"], "lo": r[f"vs_{s}_lo"], "hi": r[f"vs_{s}_hi"],
+                      "platt_replaces_raw": bool(r[f"vs_{s}_hi"] < 0)}
+    return pd.concat(parts, ignore_index=True), verdict
+
+
 def _daily_scores(bench: bool) -> None:
     """Shared body of `daily-danger` and `daily-benchmark`."""
     import json
@@ -2264,25 +2323,12 @@ def _daily_scores(bench: bool) -> None:
     import pandas as pd
 
     from chehili.danger import daily as dd
-    from chehili.danger import weather as wx
     from chehili.models.forward import summarise
 
-    cfg, grid, rep = load_config("danger")["daily"], _grid(), get_settings().outputs_dir
+    rep = get_settings().outputs_dir
     name, refs = ("daily_benchmark", [*dd.REFERENCES, "xgb"]) if bench else ("daily", dd.REFERENCES)
-    season = load_config("datasets")["labels"]["season_months"]
-    mask, _, _ = _fire_and_hotspots()
-    ev = pd.read_parquet(_interim("events.parquet"))
-    ev = ev[(ev["cell_id"] >= 0) & ev["year"].between(*cfg["years"])]
-    r, c = grid.rowcol_from_id(ev["cell_id"].to_numpy())
-    ev = ev[mask[r, c]]  # every forest fire start, not one per cell-month
-    st, names = _static()
-    layers = {**{n: st[i] for i, n in enumerate(names)}, **_extra()}
-    layers = {n: layers[n] for n in dd.STATIC}
-    blocks = dd.make_blocks(grid, mask, layers, cfg["block"])
-    years = range(cfg["years"][0], cfg["years"][1] + 1)
-    data = dd.Daily(grid, blocks, wx.load(_data("weather")), _data("cube"), years, season)
-    fires = dd.fire_block_days(ev, blocks, grid, data.days, cfg)
-    rows, calib = dd.run(data, fires, season, cfg, bench)
+    cfg, blocks, data, run = _daily_run(bench)
+    rows, calib = run.rows, run.calib
     big = rows["metric"].str.endswith("_big")
     summ = pd.concat([
         summarise(rows[~big], cfg["bootstrap"], cfg["seed"], refs),
@@ -2296,6 +2342,18 @@ def _daily_scores(bench: bool) -> None:
     res = {"blocks": len(blocks.cells), "farthest_weather_cell_km": data.max_weather_km,
            "fires_per_year": n.to_dict(), "summary": json.loads(summ.to_json(orient="records")),
            "expected_vs_observed": calib.to_dict(orient="records")}
+    if not bench and len(run.preds):  # calibrated probability (D-079), forward years only
+        c = cfg["calibration"]
+        cal_rows, bins, _, coefs = dd.calibrate(run.preds, c["min_years"])
+        cal_summ, verdict = _calibration_summary(cal_rows, c["scorers"], cfg)
+        cal_rows.to_csv(rep / "tables" / "daily_calibration_years.csv", index=False)
+        cal_summ.to_csv(rep / "tables" / "daily_calibration.csv", index=False)
+        bins.to_csv(rep / "tables" / "daily_calibration_bins.csv", index=False)
+        res["calibration"] = {"method": "Platt scaling on earlier forward test years (D-079)",
+                              "calibrated_years": sorted(int(y) for y in cal_rows["test_year"].unique()),
+                              "rule": "Platt replaces raw if the 95 % interval of (Platt - raw) log loss is below 0",
+                              "verdict": verdict, "coefficients": coefs.to_dict(orient="records")}
+        log.info("daily calibration (D-079): %s", verdict)
     (rep / "metrics" / f"{name}.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     cols = ["metric", "scorer", "mean", "lo", "hi", *[c for c in summ if c.startswith("vs_")]]
     log.info("%s:\n%s", name, summ[cols].round(3).to_string(index=False))
@@ -2316,6 +2374,63 @@ def daily_benchmark() -> None:
     same samples and forward chaining. Writes outputs/metrics/daily_benchmark.json, tables/daily_benchmark{,_years}.csv.
     """
     _daily_scores(bench=True)
+
+
+@app.command("daily-external")
+def daily_external() -> None:
+    """The external year (2026) of the daily danger, scored once (D-079). Models trained on every forward year, the
+    calibrator on the forward predictions; stops if the forward scores differ from `daily_years.csv` (leak control).
+    Run after `daily-danger`. Writes outputs/metrics/daily_external.json and tables/daily_external.csv.
+    """
+    import json
+
+    import numpy as np
+    import pandas as pd
+
+    from chehili.danger import daily as dd
+
+    rep = get_settings().outputs_dir
+    ext = load_config("danger")["daily"]["external_year"]
+    cfg, _, _, run = _daily_run(False, ext)
+    rows = run.rows
+    fwd, old = rows[rows["test_year"] != ext], pd.read_csv(rep / "tables" / "daily_years.csv")
+    key = ["test_year", "variant", "scorer", "metric"]
+    m = old.merge(fwd, on=key, how="outer", suffixes=("_old", "_new"), indicator=True)
+    same = (m["_merge"] == "both").all() and np.allclose(m["value_old"], m["value_new"], rtol=0, atol=1e-12,
+                                                          equal_nan=True)
+    if not same:
+        raise RuntimeError("the forward scores differ from daily_years.csv: the external year changed the samples")
+    log.info("control: the %d forward scores equal daily_years.csv", len(m))
+    c = cfg["calibration"]
+    cal_rows, _, cal, coefs = dd.calibrate(run.preds, c["min_years"], ext)
+    iv = dd.external_intervals(run.external, cal[cal["test_year"] == ext], dd.REFERENCES, cfg["bootstrap"], cfg["seed"])
+    year = rows[rows["test_year"] == ext]
+    full = fwd[fwd["variant"] == "full"]
+    rng_ = full.groupby(["scorer", "metric"])["value"].agg(forward_min="min", forward_max="max")
+    table = year.merge(rng_.reset_index(), on=["scorer", "metric"], how="left")
+    table.to_csv(rep / "tables" / "daily_external.csv", index=False)
+    iv.to_csv(rep / "tables" / "daily_external_intervals.csv", index=False)
+
+    def get(metric, scorer, col="value"):
+        return float(iv[(iv["metric"] == metric) & (iv["scorer"] == scorer)][col].iloc[0])
+
+    holds = all(get("capture_top5", "xgb", f"vs_{r}_lo") > 0 for r in ("climatology", "fwi"))
+    day_best = not any(get("when_auc", s, "vs_fwi_lo") > 0 for s in run.external["p"] if s != "fwi")
+    cal_y = cal_rows[cal_rows["test_year"] == ext]
+    res = {"year": ext, "fires": int(year["n_fire"].iloc[0]), "big_fires": int(year["n_big"].iloc[0]),
+           "control_forward_scores_unchanged": True,
+           "answers": {"xgb_holds": holds, "fwi_still_best_at_the_day": day_best,
+                       "rule": "D-079: xgb holds if both capture_top5 differences (vs climatology, fwi) have lo > 0; "
+                               "FWI still best at the day if no when_auc difference to FWI has lo > 0"},
+           "calibration": {"coefficients": coefs[coefs["test_year"] == ext].to_dict(orient="records"),
+                           "scores": cal_y.to_dict(orient="records"),
+                           "log_loss_platt_minus_raw": iv[iv["metric"] == "log_loss_platt_minus_raw"]
+                           .to_dict(orient="records")},
+           "expected_vs_observed_raw": run.calib[run.calib["test_year"] == ext].to_dict(orient="records"),
+           "intervals": json.loads(iv.to_json(orient="records"))}
+    (rep / "metrics" / "daily_external.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    log.info("daily %d: xgb holds %s, FWI still best at the day %s", ext, holds, day_best)
+    log.info("\n%s", iv.round(3).to_string(index=False))
 
 
 @app.command("fire-weather")
