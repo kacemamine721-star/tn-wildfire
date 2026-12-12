@@ -67,6 +67,8 @@ Each forest square of 1 km gets a danger score for each day of the fire season.
 - **Where and in which season:** XGBoost finds more fires than both references.
 - **Which day of the month:** the plain Fire Weather Index is still the best.
 - **Simple model:** fire history, forest area, Fire Weather Index and season.
+- **2026, never used for tuning:** scored once, after everything was fixed ([scores](outputs/metrics/daily_external.json)). XGBoost still ranks the squares and days better than both references overall; for the share of fires in the top 5 %, its lead over fire history is not certain.
+- **A relative danger, not a probability.** A calibration fitted on earlier years only corrects the highest scores but not the level of each year, so it did not pass its rule ([table](outputs/tables/daily_calibration_years.csv)).
 
 The result numbers in the pictures are read from files written by the pipeline (`outputs/metrics/`, `outputs/tables/`), never typed by hand.
 
@@ -77,7 +79,13 @@ The result numbers in the pictures are read from files written by the pipeline (
   <img src="assets/brand/pipeline-roadmap-light.png" alt="Five steps: open fire data (first layers), daily danger (first baseline), fire spread (in progress), own engine (research), platform (planned)" width="100%" />
 </picture>
 
-In this order: the data set and the daily danger baseline are built; the ForeFire test on Tunisian fires is in progress (a reference run with one fuel everywhere on 54 well-observed fires; a fuel map is next); our own engine, simulations and the platform come only after that test.
+In this order: the data set and the daily danger baseline are built; the ForeFire test on Tunisian fires is in progress; our own engine, simulations and the platform come only after that test.
+
+Where the fire spread test stands: ForeFire runs on the well-observed fires before 2026, with a fuel model per pixel and the hourly weather. Its simulated fires come out round and far too large. Two causes are now separated:
+1. **The wind direction.** The 9 km wind does not blow the way the fires ran. None of the other winds tested does either: ERA5, ECMWF IFS 9 km, CERRA, the nearest stations, the slope or WindNinja. When the wind is turned along each fire's real direction, the simulated fires take the right, elongated shape.
+2. **The spread rate.** Even then they grow too fast. The likeliest cause is the fuel, which has no Tunisian measurements yet.
+
+The next step is a set of runs over many wind directions, judged as a burn probability rather than as one fire.
 
 A preview of the platform replays a real fire of July 2026 in English, French and Arabic: open `assets/ui/replay.html` in a browser. The interface kit is `assets/ui/kit.html`.
 
@@ -111,7 +119,8 @@ $run events                                   # detections grouped into fires
 $run samples
 $run weather                                  # daily ERA5-Land weather
 $run forward                                  # monthly models, each year predicted from the years before
-$run daily-danger                             # references, simple model, XGBoost
+$run daily-danger                             # references, simple model, XGBoost, calibration on earlier years
+$run daily-external                           # the untouched year 2026, scored once
 $run effis-burned                             # EFFIS outlines, checked against VIIRS and MODIS
 $run progressions
 $run burn-scars                               # Sentinel-2, 20 m
@@ -129,6 +138,9 @@ $run review                                   # checks the packed files and buil
 $run fire-weather                             # hourly ERA5-Land weather at fire starts
 $run spread-gsa                               # sensitivity of the Rothermel spread rate
 $run forefire                                 # ForeFire on the well-observed fires: fuel map per pixel against one fuel (SH5)
+$run forefire-calibrate                       # one spread-rate factor, fitted leaving years out
+$run forefire-scar                            # simulated areas against the Sentinel-2 burn scars
+$run forefire-axiswind                        # diagnostic: the wind turned along each fire's observed direction
 $run fire-fronts                              # active fire pixels at 30 m (Landsat 8/9) and 20 m (Sentinel-2)
 $run mtg-fires                                # MTG fire pixels every 10 minutes (needs a free LSA SAF login in .env)
 $run fuel-train-years                         # one vegetation model for 2018-2024 (Earth Engine, points only)
@@ -156,7 +168,7 @@ Dependencies are pinned in `uv.lock` and random seeds are fixed (42).
 - **Small fires are missed.** VIIRS sees a place a few times a day, so short or small fires can go unseen.
 - **Some detections may not be forest fires.** One industrial site beside Menzel Bourguiba has been removed. Many small fires rest on a single detection and cannot be confirmed.
 - **Danger scores use the weather of the day itself,** not a forecast. A real forecast will score lower.
-- **Fire spread is not ready.** With one fuel everywhere and no firefighting, ForeFire is close in the first hours but far too large after a day.
+- **Fire spread is not ready.** The hourly wind of a 9 km cell does not give the direction the fires ran, and the fuels come from European and US tables, not from Tunisian measurements. The simulated fires are far too large after the first hours. Firefighting is not modelled (the aim is the free fire), but the real fires were fought.
 - **Burn severity uses international classes,** not yet checked on the ground in cork oak or Aleppo pine. Scars with a known problem (clouds, few images, sensors that disagree) say so in the column `flags`.
 
 ## Course version
