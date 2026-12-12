@@ -679,6 +679,43 @@ def forefire_runs(test_fires: bool = False) -> None:
                  json.dumps(verdict, indent=1))
 
 
+@app.command("forefire-axiswind")
+def forefire_axiswind() -> None:
+    """Diagnostic of D-080 (a test of the engine, never a model input): the tier A calibration fires with the main fuel
+    and live moisture, rate factor 1, the wind of every hour turned to blow along the fire's observed axis (start
+    centroid to the farthest point of the EFFIS outline), speed unchanged. Each fire is saved in
+    data/spread/forefire/axiswind/. Writes outputs/tables/forefire_axiswind_{passes,arrival,gate}.csv,
+    outputs/metrics/forefire_axiswind.json and data/spread/forefire/fronts_axiswind.gpkg.
+    """
+    import json
+
+    import geopandas as gpd
+
+    from chehili.spread import simulate as sim
+
+    cfg, rep = load_config("spread")["forefire"], get_settings().outputs_dir
+    fires = gpd.read_parquet(_interim("progression_fires.parquet"))
+    fires = fires[(fires["tier"] == "A") & (fires["role"] == "calibration")]
+    sim.refuse_test_fires(fires)
+    main = next(iter(cfg["fuels"]))
+    fuels = {main: [cfg["fuels"][main][0]]}
+    table, arrival, shapes, info = _forefire_simulate(fires, fuels, [1.0], _data("spread", "forefire", "axiswind"),
+                                                      keep_shapes=True, wind_axis=True)
+    for d in ("tables", "metrics"):
+        (rep / d).mkdir(parents=True, exist_ok=True)
+    table.round(4).to_csv(rep / "tables" / "forefire_axiswind_passes.csv", index=False)
+    arrival.round(4).to_csv(rep / "tables" / "forefire_axiswind_arrival.csv", index=False)
+    gate = sim.gate_scores(table, arrival, cfg["ros_min_advance_m"])
+    gate.round(4).to_csv(rep / "tables" / "forefire_axiswind_gate.csv", index=False)
+    (rep / "metrics" / "forefire_axiswind.json").write_text(json.dumps(
+        {"diagnostic": "D-080: wind along the observed axis, not a model", "fuels": fuels, "fires": info},
+        indent=2, default=str), encoding="utf-8")
+    if shapes:
+        gpd.GeoDataFrame(shapes, crs=fires.crs).to_file(_data("spread", "forefire") / "fronts_axiswind.gpkg",
+                                                        driver="GPKG")
+    log.info("forefire along the axis, gate:\n%s", gate.round(3).to_string(index=False))
+
+
 @app.command("forefire-scar")
 def forefire_scar() -> None:
     """Area of the ForeFire runs against the Sentinel-2 burn scar (D-075), from files only: `fronts.gpkg` of `forefire`
@@ -790,11 +827,13 @@ def forefire_calibrate(resume: bool = True) -> None:
                  json.dumps(res["answers"], indent=1, default=str))
 
 
-def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_shapes: bool) -> tuple:
+def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_shapes: bool,
+                       wind_axis: bool = False) -> tuple:
     """Runs of `fires` with every fuel and live moisture of `fuels` and every rate factor of `factors` (D-072), each run
     in a fresh process (`forefire.workers` side by side); the inputs of the next fire are fetched while the runs of the
     one before go on. With `parts` (a folder), each fire is saved there when done and skipped next time.
-    Returns (pass table, arrival table, shapes, fire info). The table holds the no-spread reference (D-067)."""
+    Returns (pass table, arrival table, shapes, fire info). The table holds the no-spread reference (D-067).
+    With `wind_axis` (diagnostic of D-080, never a model input), every hour's wind blows along the observed axis."""
     import pickle
     from concurrent.futures import ThreadPoolExecutor
 
@@ -875,8 +914,8 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
                           "geometry": p["outline"]}]
         f_info = {**p["info"], "failed": failed}
         if parts is not None:
-            with open(parts / f"{fid}.pkl", "wb") as fh:
-                pickle.dump((f_rows, f_arr, f_info), fh)
+            with open(parts / f"{fid}.pkl", "wb") as fh:  # shapes kept only when asked (older parts have 3 items)
+                pickle.dump((f_rows, f_arr, f_info, *([f_shapes] if keep_shapes else [])), fh)
         rows.extend(f_rows)
         arrivals.extend(f_arr)
         shapes.extend(f_shapes)
@@ -889,7 +928,9 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
             fid = str(fire["effis_id"])
             if parts is not None and (parts / f"{fid}.pkl").exists():
                 with open(parts / f"{fid}.pkl", "rb") as fh:
-                    f_rows, f_arr, f_info = pickle.load(fh)
+                    f_rows, f_arr, f_info, *kept = pickle.load(fh)
+                if keep_shapes and kept:
+                    shapes.extend(kept[0])
                 rows.extend(f_rows)
                 arrivals.extend(f_arr)
                 info.append(f_info)
@@ -967,6 +1008,9 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
             moisture = sim.ffmc_moisture(ffmc)
             hours = {"t": (hw["time"] - t0).dt.total_seconds().to_numpy(), "u": hw["u10"].to_numpy(),
                      "v": hw["v10"].to_numpy()}  # 10 m; to mid-flame per fuel model below (D-069)
+            axis = sim.observed_axis(seen[0].convex_hull, fire.geometry) if wind_axis else None
+            if axis is not None:  # D-080 diagnostic: same speeds, along the observed axis
+                hours["u"], hours["v"] = sim.wind_along(hours["u"], hours["v"], axis)
             # share of the EFFIS outline on land the land-cover map calls unburnable (cell centres)
             yy, xx = np.mgrid[0:ny, 0:nx]
             inside = shapely.contains_xy(fire.geometry, w + (xx + 0.5) * res, s + (yy + 0.5) * res)
@@ -1034,7 +1078,8 @@ def _forefire_simulate(fires, fuels: dict, factors: list[float], parts, keep_sha
                       "weather_cell_lonlat": [wlon, wlat], "ffmc_start": ffmc0,
                       "dead_moisture_min": float(moisture[during].min()),
                       "dead_moisture_max": float(moisture[during].max()),
-                      "wind_10m_mean_ms": float(np.hypot(hw["u10"], hw["v10"])[during].mean())}
+                      "wind_10m_mean_ms": float(np.hypot(hw["u10"], hw["v10"])[during].mean()),
+                      **({"wind_along_axis": axis.tolist()} if axis is not None else {})}
             if pending is not None:
                 finish(pending)  # the runs of the fire before, while this fire's runs go on
             pending = {"fid": fid, "seen": seen, "passes": passes, "start": start, "inner": inner, "t_end": t_end,

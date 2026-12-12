@@ -259,6 +259,22 @@ def drop_excluded(fires: pd.DataFrame, excluded: dict | None) -> tuple[pd.DataFr
                          for i in fires.loc[out, "effis_id"].astype(str)]
 
 
+def observed_axis(start, outline) -> np.ndarray:
+    """Unit vector from the centroid of the start area to the farthest point of the outline (main run, D-078)."""
+    import shapely
+
+    c = np.array(start.centroid.coords[0])
+    xy = shapely.get_coordinates(outline)
+    far = xy[np.argmax(np.hypot(*(xy - c).T))]
+    return (far - c) / np.hypot(*(far - c))
+
+
+def wind_along(u: np.ndarray, v: np.ndarray, axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The same wind speeds, every hour blowing along `axis` (diagnostic run of D-080, never a model input)."""
+    speed = np.hypot(u, v)
+    return speed * axis[0], speed * axis[1]
+
+
 def first_start(seen: list, spacing: float, min_nodes: int) -> int:
     """Index of the first pass whose area seen gives at least `min_nodes` front nodes every `spacing` m (D-077): a start
     clipped to a sliver of the outline is not carried by ForeFire. Raises if no pass does."""

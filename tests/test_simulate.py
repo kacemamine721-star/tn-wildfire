@@ -304,3 +304,15 @@ def test_excluded_fires_are_dropped_with_their_reason():
     assert kept["effis_id"].tolist() == [100, 200]
     assert info == [{"effis_id": "55794", "skipped": "excluded: island, no land cell"}]
     assert len(sim.drop_excluded(fires, None)[0]) == 3
+
+
+def test_the_axis_points_to_the_farthest_point_and_the_wind_keeps_its_speed():
+    import shapely
+
+    start = shapely.box(0, 0, 10, 10)
+    outline = shapely.Polygon([(0, 0), (100, 5), (10, 10)])
+    axis = sim.observed_axis(start, outline)
+    np.testing.assert_allclose(axis, np.array([95, 0]) / 95, atol=1e-12)
+    u, v = sim.wind_along(np.array([3.0, 0.0, -4.0]), np.array([4.0, 0.0, 3.0]), np.array([0.6, 0.8]))
+    np.testing.assert_allclose(np.hypot(u, v), [5.0, 0.0, 5.0])
+    np.testing.assert_allclose(u[0] / 5, 0.6)

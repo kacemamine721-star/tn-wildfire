@@ -24,3 +24,11 @@ x-common: &common
 services:
   chehili:
     <<: *common
+
+  # WindNinja, terrain-steered wind (D-080); built only on request: docker compose --profile tools build windninja
+  windninja:
+    profiles: [tools]
+    build: docker/windninja
+    image: chehili-windninja:4.0.0
+    volumes:
+      - ./data:/data
