@@ -1,0 +1,3 @@
+fuel,live_moisture,rate_factor,fires,ata_median,arrival_error_h_median,in_window_share_median,late_share_median,early_share_median,unreached_share_median,ros_intervals,ros_mean_abs_pct_error,ros_median_pct_error,ros_within_35_share
+map,L2,1.0,50,0.6625,8.8667,0.1502,0.2481,0.5104,0.0,272,174.5443,-7.408,0.1912
+no_spread,none,,50,0.4572,37.7083,0.0137,0.9815,0.0015,0.9941,272,100.0,-100.0,0.0
